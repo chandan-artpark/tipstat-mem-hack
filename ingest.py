@@ -20,6 +20,7 @@ from datetime import datetime
 from agent import run_agent, tokens
 from graph import Graph
 from rank import context, rank
+from redact import narrow, scrub
 from recall import cost, fetch, fit, index_lines, prompt_file, sections
 from schema import parse, parse_read
 from store import MessageStore, render
@@ -32,10 +33,14 @@ WRITE_MESSAGE = 2800    # most tokens of message text in call 2
 HISTORY = 350           # most tokens of change history in call 1
 CONTEXT = 1500          # most tokens of ranked memory (rank.py), shown to both calls
 OVERHEAD = 60           # JSON mode flag and section headings
+LONG_NOTE = "middle left out here; the full message is stored and searchable"
+OWN_WORDS = 400         # characters at each end of a very long turn that count as the user's own
 MAX_ATTEMPTS = 3        # then a queued message is given up (it stays searchable)
 TIMEOUT = 26.0          # of the 30 s per message
 MAX_NODE_DELETES = 10   # per message, and only after a forget request
 MAX_MESSAGE_DELETES = 8
+# marked-off pasted material: fenced blocks, quoted lines, and everything after a mail header
+PASTED = re.compile(r"(?ms)^(```|---+)[ \t]*$.*?^\1[ \t]*$|^>[^\n]*$|^(From:|-+ ?Forwarded)[^\n]*$.*")
 NOT_A_REQUEST = re.compile(r"\b(don't|do not|never|i|didn't) forget\b", re.I)
 FORGET = re.compile(r"\b(forget|delete|erase|remove|wipe|scrub|purge|disregard)\b|"
                     r"\b(do not|don't|stop) (keep|remember|stor|sav|record|mention)|"
@@ -57,8 +62,10 @@ def _trim(message: dict, limit: int) -> str:
             if t.get("role") == "assistant":
                 t["content"] = t.get("content", "")[:200]
         text = render({**message, "turns": turns})
-    while tokens(text) > limit:
-        text = text[: max(0, len(text) * limit // tokens(text) - 20)]
+    full, keep = text, len(text) * limit // max(1, tokens(text))
+    while tokens(text) > limit and keep > 0:  # keep the start and the end: the user's own words sit there
+        keep = keep * 9 // 10
+        text = f"{full[:keep * 65 // 100]}\n[... {LONG_NOTE} ...]\n{full[len(full) - keep * 35 // 100:]}"
     return text
 
 
@@ -76,8 +83,13 @@ def _new_messages(batch: list[dict], limit: int) -> str:
             who = f"sent by the user: {data['from']}\n"
         if forget_request([m]):
             who += "THIS MESSAGE MAY ASK TO FORGET: if so, remove that fact now (redact, delete, clear).\n"
+        body = _trim(m, limit)
+        if LONG_NOTE in body:
+            who += ("LONG MESSAGE: if it is pasted material, a document or a code/log dump, do not record its "
+                    "contents as facts: add one node (kind \"document\") saying what it is, plus what the user "
+                    "says about it in their own words and dates or decisions that affect them.\n")
         blocks.append(f"id: {m['id']}\ntime: {m['ts']} ({day})\ntype: {m.get('type')}\n{who}"
-                      f"<message>\n{_trim(m, limit)}\n</message>")
+                      f"<message>\n{body}\n</message>")
     title = "NEW MESSAGE" if len(batch) == 1 else "NEW MESSAGES (oldest first; earlier ones are still unprocessed)"
     return f"# {title}\n" + "\n\n".join(blocks)
 
@@ -131,9 +143,19 @@ def read_prompt(graph: Graph, batch: list[dict], budget: int) -> str:
                      ("MEMORY INDEX (type: id name; ...)", index)]) + f"\n\n{top}\n\n{new}"
 
 
+def _long(text: str) -> bool:
+    return len(text) > 4 * OWN_WORDS
+
+
 def forget_request(batch: list[dict]) -> bool:
     """The user asked, in their own chat turn, to forget or delete something."""
-    return any(FORGET.search(NOT_A_REQUEST.sub(" ", t.get("content", ""))) for m in batch
+    def own(text: str) -> str:  # "delete" inside a pasted document or code is not a request
+        if _long(text):  # only its first and last line count as the user's own words
+            lines = text.strip().split("\n")
+            text = f"{lines[0][:OWN_WORDS]}\n{lines[-1][-OWN_WORDS:]}"
+        return NOT_A_REQUEST.sub(" ", PASTED.sub(" ", text))  # "delete" in pasted text is not a request
+
+    return any(FORGET.search(own(t.get("content", ""))) for m in batch
                if m.get("type") == "chat" for t in m.get("turns", []) if t.get("role") == "user")
 
 
@@ -213,7 +235,9 @@ def ingest(store: MessageStore, graph: Graph, message: dict) -> dict:
         top, kept_ids = context(graph, batch[-1]["ts"], " ".join(render(m) for m in batch),
                                 min(CONTEXT, room * 45 // 100))
         # a forget request: by its words, or flagged by call 1 on the user's own chat message
-        forget = forget_request(batch) or (request["forget"] and any(m.get("type") == "chat" for m in batch))
+        forget = forget_request(batch) or (request["forget"] and any(
+            m.get("type") == "chat" and not any(_long(t.get("content", "")) for t in m.get("turns", []))
+            for m in batch))
         # then the messages are also searched for the request's own words
         query = " ".join(render(m) for m in batch) if forget else ""
         memory, fetched = fetch(store, graph, request, room - tokens(top), exclude={m["id"] for m in batch},
@@ -229,7 +253,16 @@ def ingest(store: MessageStore, graph: Graph, message: dict) -> dict:
                          and op["id"].startswith("n") and op["id"] not in [*fetched["nodes"], *kept_ids]})
         safe, blocked = restrict_deletes(graph, ops, batch, {*fetched["nodes"], *kept_ids},
                                          set(fetched["messages"]), forget)
+        if forget:
+            safe = narrow(graph, safe, batch)
+        gone = [str(op.get("id")) for op in safe if op.get("op") == "delete"]
+        if not forget or os.environ.get("MEMORY_DELETE_PREVIEW") == "1":
+            gone = []
+        doomed = [{**n, "sources": graph.sources(n["id"])} for n in graph.nodes(gone)]
         outcome = graph.apply(safe, *batch)
+        if doomed:
+            scrub(graph, doomed, [m["id"] for m in batch
+                                  if m.get("type") == "chat" and (m is batch[-1] or forget_request([m]))])
         stats["applied"], stats["errors"] = outcome["applied"], outcome["errors"] + blocked
         for op, done in zip([o for o in safe if o["op"] == "add"], [o for o in ops if o["op"] == "add"]):
             done["assigned"] = op.get("assigned")

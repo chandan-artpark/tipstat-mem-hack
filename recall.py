@@ -27,12 +27,14 @@ anything something there been would could should tell please know need want make
 
 def words(text: str) -> set[str]:
     """The meaningful words of a text, for keyword matching."""
-    return {w for w in re.findall(r"[a-z0-9]{3,}", (text or "").lower()) if w not in STOP}
+    return {w for w in re.findall(r"\w{3,}", (text or "").lower()) if w not in STOP}
 
 
 def matches(store: MessageStore, text: str, limit: int = SEARCH_HITS, exclude: set[str] = frozenset()) -> list[dict]:
     """Raw messages containing the meaningful words of `text`, best first."""
-    query = " ".join(sorted(words(text)))
+    keys = words(text)
+    ordered = [w for w in dict.fromkeys(re.findall(r"\w{3,}", text.lower())) if w in keys]
+    query = " ".join(ordered[:25] + ordered[25:][-15:])  # a long text: words from its start and end
     if not query:
         return []
     return [r for r in store.search(query, limit=limit + len(exclude)) if r["id"] not in exclude][:limit]
@@ -40,7 +42,7 @@ def matches(store: MessageStore, text: str, limit: int = SEARCH_HITS, exclude: s
 
 def head_start(store: MessageStore, text: str, budget: int) -> list[str]:
     """Keyword matches given to a first call before it asks for anything."""
-    return fit([_line(r, 220) for r in matches(store, text, 8)], budget)
+    return fit([_line(r, 220, words(text)) for r in matches(store, text, 8)], budget)
 
 
 def user_addresses(store: MessageStore) -> list[str]:
@@ -151,8 +153,19 @@ def standing(graph: Graph, now: str, budget: int, skip: set[str] = frozenset()) 
     return who + lines, [n["id"] for _, n in picked[:len(lines)]]
 
 
-def _line(row: dict, limit: int) -> str:
-    return f"{row['id']} {row['ts'][:16]} {' '.join(row['text'].split())[:limit]}"
+def _line(row: dict, limit: int, terms: set[str] = frozenset()) -> str:
+    """One message, clipped. A long one shows its start and the part matching `terms`."""
+    text = " ".join(row["text"].split())
+    if len(text) > limit:
+        low = text.lower()
+        spots = [m.start() for t in terms for m in list(re.finditer(re.escape(t), low))[:20]]
+        best = max(spots, default=0, key=lambda p: sum(t in low[max(0, p - limit // 4): p + limit // 2] for t in terms))
+        if best > limit // 2:
+            head = limit // 4
+            start = max(head, best - limit // 4)
+            text = f"{text[:head]} … {text[start:start + limit - head]}"
+        text = text[:limit]
+    return f"{row['id']} {row['ts'][:16]} {text}"
 
 
 def fetch(store: MessageStore, graph: Graph, request: dict, budget: int, *,
@@ -220,26 +233,27 @@ def fetch(store: MessageStore, graph: Graph, request: dict, budget: int, *,
                      share - cost(node_lines))
 
     room = budget - reserve - cost(node_lines) - cost(edge_lines)
+    terms = words(" ".join([query, *request["search"], *names_asked]))
     found: dict[str, str] = {}
     rows = store.get(wanted)
     missing += [i for i in wanted if i not in {r["id"] for r in rows}]
     per_message = max(SNIPPET, room * 4 // max(1, len(rows)) - 40)
     for r in rows:  # asked for by id: in full as far as the budget allows
-        found[r["id"]] = _line(r, per_message)
+        found[r["id"]] = _line(r, per_message, terms)
     for term in request["search"]:
         hits = [r for r in store.search(term, limit=SEARCH_HITS + len(exclude)) if r["id"] not in exclude]
         if not hits:
             missing.append(term)
         for r in hits[:SEARCH_HITS]:
-            found.setdefault(r["id"], _line(r, SNIPPET))
+            found.setdefault(r["id"], _line(r, SNIPPET, terms))
     for r in in_time:
-        found.setdefault(r["id"], _line(r, SNIPPET))
+        found.setdefault(r["id"], _line(r, SNIPPET, terms))
     ground = matches(store, query, SEARCH_HITS, exclude)
     for name in names_asked:
         ground += matches(store, name, SEARCH_HITS, exclude)
     ground += store.get([i for i in dict.fromkeys(sources) if i not in exclude])[::-1]  # newest first
     for r in ground:
-        found.setdefault(r["id"], _line(r, SNIPPET))
+        found.setdefault(r["id"], _line(r, SNIPPET, terms))
     message_lines = fit(list(found.values()), room)
     missing = fit(missing, max(0, room - cost(message_lines)) + 100)
 

@@ -148,8 +148,22 @@ class MessageStore:
             source, order = "messages m", "m.epoch DESC"
         sql = f"SELECT m.* FROM {source}" + (f" WHERE {' AND '.join(where)}" if where else "")
         with self.lock:
-            rows = self.db.execute(f"{sql} ORDER BY {order} LIMIT ?", [*args, limit]).fetchall()
-        return [dict(r) for r in rows]
+            rows = [dict(r) for r in self.db.execute(f"{sql} ORDER BY {order} LIMIT ?", [*args, limit]).fetchall()]
+            # Substring fallback for what the word index misses: parts of words and codes
+            # ("2134" in "6E2134") and text without spaces between words.
+            parts = [w for w in dict.fromkeys(words)
+                     if len(w) >= 5 or (len(w) >= 3 and any(c.isdigit() for c in w))
+                     or (len(w) >= 2 and not w.isascii())][:20]
+            if parts and len(rows) < limit:
+                likes = " OR ".join("m.text LIKE ? ESCAPE '!'" for _ in parts)
+                extra = [f"({likes})", *where[1:]]
+                values = [f"%{p.replace('_', '!_')}%" for p in parts] + args[1:]
+                have = {r["id"] for r in rows}
+                for r in self.db.execute(f"SELECT m.* FROM messages m WHERE {' AND '.join(extra)} "
+                                         "ORDER BY m.epoch DESC LIMIT ?", [*values, limit]).fetchall():
+                    if r["id"] not in have and len(rows) < limit:
+                        rows.append(dict(r))
+        return rows
 
     def now(self) -> str | None:
         """Timestamp of the latest message received."""
