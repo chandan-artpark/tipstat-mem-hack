@@ -9,6 +9,56 @@ each step ends with a check so you know it worked.
 
 ---
 
+## This submission: a long-term memory service
+
+The design is in [MEMORY.md](MEMORY.md). The rest of this page is the organizers' kit guide.
+
+### Run it
+
+```bash
+cp .env.example .env                 # add OPENAI_API_KEY
+docker compose up --build -d         # the service, on port 8000
+python3 scripts/check_submission.py . --live http://localhost:8000
+```
+
+Local evaluation with the real budgets and readable reports (Python 3.12, `.venv` with
+`requirements.txt`):
+
+```bash
+.venv/bin/python tools/run_ingest.py <run-name> --delete                # offline judge
+.venv/bin/python tools/run_ingest.py <run-name> --delete --judge llm    # LLM judge
+```
+
+### Code
+
+| File | Role |
+|---|---|
+| `memory.py` | The service behind `/reset`, `/message`, `/answer`, `/act` |
+| `store.py`, `graph.py` | Raw messages and search; knowledge graph |
+| `ingest.py`, `answer.py`, `act.py` | The three endpoints |
+| `recall.py`, `rank.py` | Search, ranking and fitting memory into token budgets |
+| `redact.py` | Forgetting one fact and keeping the rest |
+| `schema.py`, `agent.py` | Model reply formats; the only place that calls the model |
+| `prompts/` | The model instructions |
+| `tools/` | Local run script and reports (not used at runtime) |
+
+### Libraries, APIs and models
+
+| What | Used for |
+|---|---|
+| `openai-agents` 0.26.0 | Model calls and the `/act` tool loop |
+| `openai` 3.60.0 | Client for the gateway (`OPENAI_BASE_URL` / `OPENAI_API_KEY`) |
+| `pydantic` 2.14.4 | Validating model replies |
+| `mcp` 2.3.0 | Mock-world tools during `/act` |
+| SQLite with FTS5 (Python standard library) | Storage and search |
+| `deepseek/deepseek-v4.1-flash` | The only model used at runtime |
+| `z-ai/glm-5.3` via OpenRouter | The harness's default judge, local evaluation only |
+| Claude Code, `claude-sonnet-5-5` | Coding assistant |
+
+No agent-memory products, embeddings or other public APIs.
+
+---
+
 ## 1. Install the prerequisites
 
 You need: **Git**, **Python 3.10+**, **Docker Desktop**, a **GitHub account**, and the AI

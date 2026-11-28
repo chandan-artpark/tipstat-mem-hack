@@ -1,6 +1,6 @@
 """Message store: every raw message, kept twice.
 
-  messages.jsonl   one message per line, as received (query with jq)
+  messages.jsonl   one message per line, as received (readable copy)
   memory.db        SQLite: one row per message plus a full-text (FTS5) index
 
 The searchable string holds the message text and every other field (sender, channel,
