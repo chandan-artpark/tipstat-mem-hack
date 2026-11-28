@@ -15,6 +15,7 @@ from store import MessageStore
 PROMPTS = os.environ.get("PROMPTS_DIR") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "prompts")
 
 SEARCH_HITS = 6         # messages per search term or name
+SHORT_SNIPPET = 160     # of each message when many match
 SNIPPET = 400           # characters of a message found by search
 HORIZON_DAYS = 14       # how far ahead (and back, for finished items) reminders look
 CLOSED = ("done", "cancelled")
@@ -234,27 +235,40 @@ def fetch(store: MessageStore, graph: Graph, request: dict, budget: int, *,
 
     room = budget - reserve - cost(node_lines) - cost(edge_lines)
     terms = words(" ".join([query, *request["search"], *names_asked]))
-    found: dict[str, str] = {}
     rows = store.get(wanted)
     missing += [i for i in wanted if i not in {r["id"] for r in rows}]
-    per_message = max(SNIPPET, room * 4 // max(1, len(rows)) - 40)
-    for r in rows:  # asked for by id: in full as far as the budget allows
-        found[r["id"]] = _line(r, per_message, terms)
+    groups: list[list[dict]] = []  # one list of matches for each thing looked up
     for term in request["search"]:
         hits = [r for r in store.search(term, limit=SEARCH_HITS + len(exclude)) if r["id"] not in exclude]
         if not hits:
             missing.append(term)
-        for r in hits[:SEARCH_HITS]:
-            found.setdefault(r["id"], _line(r, SNIPPET, terms))
-    for r in in_time:
-        found.setdefault(r["id"], _line(r, SNIPPET, terms))
-    ground = matches(store, query, SEARCH_HITS, exclude)
-    for name in names_asked:
-        ground += matches(store, name, SEARCH_HITS, exclude)
-    ground += store.get([i for i in dict.fromkeys(sources) if i not in exclude])[::-1]  # newest first
-    for r in ground:
-        found.setdefault(r["id"], _line(r, SNIPPET, terms))
+        groups.append(hits[:SEARCH_HITS])
+    groups.append(matches(store, query, SEARCH_HITS, exclude))
+    groups += [matches(store, name, SEARCH_HITS, exclude) for name in names_asked]
+    groups.append(in_time)
+    groups.append(store.get([i for i in dict.fromkeys(sources) if i not in exclude])[::-1])  # newest first
+    # every lookup gets a turn, best match first, so a broad search cannot crowd out the rest
+    merged: dict[str, dict] = {}
+    for rank_ in range(max((len(g) for g in groups), default=0)):
+        for group in groups:
+            if rank_ < len(group):
+                merged.setdefault(group[rank_]["id"], group[rank_])
+    for r in rows:
+        merged.pop(r["id"], None)
+    found: dict[str, str] = {}
+    share_by_id = room // 2 if merged else room  # messages asked for by id come first, in full if they fit
+    per_message = max(SNIPPET, share_by_id * 4 // max(1, len(rows)) - 40)
+    for r in rows:
+        found[r["id"]] = _line(r, per_message, terms)
+    # the more matches there are, the shorter each excerpt
+    left = room - cost(list(found.values()))
+    snippet = max(SHORT_SNIPPET, min(SNIPPET, left * 4 // max(1, len(merged)) - 40))
+    for key, r in merged.items():
+        found[key] = _line(r, snippet, terms)
     message_lines = fit(list(found.values()), room)
+    if len(message_lines) < len(found):
+        message_lines = fit(list(found.values()), room - 25)
+        message_lines.append(f"({len(found) - len(message_lines)} more matches not shown: search more narrowly)")
     missing = fit(missing, max(0, room - cost(message_lines)) + 100)
 
     parts = [("NODES YOU ASKED FOR (in full)", node_lines), ("THEIR LINKS", edge_lines),
@@ -262,5 +276,5 @@ def fetch(store: MessageStore, graph: Graph, request: dict, budget: int, *,
     if list_others:
         index = index_lines(others, budget - cost(node_lines + edge_lines + message_lines + missing))
         parts.append(("OTHER NODES (type: id name; not read in full)", index))
-    return sections(parts), {"nodes": full, "messages": list(found)[:len(message_lines)],
+    return sections(parts), {"nodes": full, "messages": [i for i, line in found.items() if line in message_lines],
                              "not_found": missing}
