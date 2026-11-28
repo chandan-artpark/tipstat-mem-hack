@@ -52,5 +52,5 @@ Examples
 {"ops":[{"op":"update","id":"n7","time":"2026-03-06T10:00:00+05:30","detail":"Fri 6 Mar 10am (was 4 Mar). also: garage"}]}
 2. inbound DM from @lee to @ravi: "send the draft sometime?"; no self node
 {"ops":[{"op":"add","ref":"a1","type":"person","name":"Ravi (the user)","kind":"self","detail":"handle @ravi"},{"op":"add","type":"other","name":"Send Lee the draft","kind":"request","detail":"@lee asked","priority":"low","status":"open"}]}
-3. "Forget the Acme offer"; m4 "Acme offered me a job. Sam joins us Friday."; n9 is the offer
-{"ops":[{"op":"redact","message_id":"m4","text":"Acme offered me a job."},{"op":"delete","id":"n9"}]}
+3. "Forget the loan"; m4 "I took a loan from Lee. Sam joins us Friday."; n9 is the loan
+{"ops":[{"op":"redact","message_id":"m4","text":"I took a loan from Lee."},{"op":"delete","id":"n9"}]}

@@ -16,6 +16,6 @@ Reply with only a JSON object:
 Read widely: every person (and similar names), event, place and rule connected to the job,
 later changes or cancellations, and whatever else is happening on the dates involved.
 
-Example (invented): "Move lunch with Sam to Friday and let him know"
-{"tasks":["move the lunch to Friday","tell Sam"],"apps":["calendar","slack","contacts"],
-"nodes":["Sam","Lunch"],"messages":[],"search":["Sam","lunch","Friday","never message"],"time":["2026-03-06"]}
+Example (invented): "Shift the car service to Friday and let Sam know"
+{"tasks":["move the car service to Friday","tell Sam"],"apps":["calendar","slack","contacts"],
+"nodes":["Sam","Car service"],"messages":[],"search":["Sam","car","service","garage"],"time":["2026-03-06"]}

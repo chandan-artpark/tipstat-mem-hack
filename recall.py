@@ -102,7 +102,7 @@ def sections(parts: list[tuple[str, list[str]]]) -> str:
 
 
 def index_lines(nodes: list[dict], budget: int = 10 ** 6, ranked: bool = False) -> list[str]:
-    """Compact index, one line per type: `person: n3 Priya; n9 Nikhil`.
+    """Compact index, one line per type: `person: n3 Sam; n9 Lee`.
 
     `ranked`: the nodes are already in order of importance. Otherwise people and
     carried-forward items are taken first, then the rest, most recently updated first.

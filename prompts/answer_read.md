@@ -23,7 +23,7 @@ How to search:
 - Use empty lists only when nothing is needed.
 
 Examples (invented):
-"Is Sam still coming over?" (index: n4 Sam; n7 Housewarming; n9 Sam K)
-{"nodes":["n4","n7","n9"],"messages":[],"search":["Sam","housewarming","cancel","dinner"],"time":[]}
-"What's happening around my interview?" (index: n2 Interview, dated 2026-03-05)
-{"nodes":["n2"],"messages":[],"search":["interview","recruiter","reschedule"],"time":["2026-03-04..2026-03-06"]}
+"Is Sam still helping with the move?" (index: n4 Sam; n7 House move; n9 Sam K)
+{"nodes":["n4","n7","n9"],"messages":[],"search":["Sam","move","packers","postpone"],"time":[]}
+"What's happening around my car service?" (index: n2 Car service, dated 2026-03-05)
+{"nodes":["n2"],"messages":[],"search":["car","service","garage","reschedule"],"time":["2026-03-04..2026-03-06"]}
