@@ -16,8 +16,8 @@ import re
 
 from store import MessageStore
 
-TYPES = ("person", "place", "organisation", "work_item", "event", "media", "other")
-FIELDS = ("type", "name", "kind", "detail", "time")
+TYPES = ("person", "place", "organisation", "work_item", "event", "media", "carry", "other")
+FIELDS = ("type", "name", "kind", "detail", "time", "priority", "status")
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS nodes (
@@ -27,6 +27,8 @@ CREATE TABLE IF NOT EXISTS nodes (
     kind    TEXT,
     detail  TEXT,
     time    TEXT,
+    priority TEXT,
+    status  TEXT,
     updated TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS node_sources (
@@ -52,6 +54,9 @@ def describe(node: dict) -> str:
         parts.append(node["detail"])
     if node["time"]:
         parts.append(f"time={node['time']}")
+    for field in ("priority", "status"):
+        if node[field]:
+            parts.append(f"{field}={node[field]}")
     return " | ".join(parts)
 
 
@@ -70,17 +75,20 @@ class Graph:
 
     # ------------------------------------------------------------ read ----
     def nodes(self, ids: list[str] | None = None) -> list[dict]:
-        """All nodes (or those asked for), most recently updated first."""
+        """All live nodes (or those asked for by id), most recently updated first."""
         with self.store.lock:
             rows = self.db.execute("SELECT * FROM nodes ORDER BY updated DESC, num DESC").fetchall()
         out = [{**dict(r), "id": f"n{r['num']}"} for r in rows]
-        return out if ids is None else [n for n in out if n["id"] in set(ids)]
+        if ids is None:
+            return [n for n in out if n["status"] != "retired"]
+        return [n for n in out if n["id"] in set(ids)]
 
     def find(self, key: str) -> list[dict]:
         """Nodes for an id or a name. All nodes whose name holds every word of `key`
         (exact name first); if no name does, those whose detail does."""
-        if re.fullmatch(r"n\d+", key):
-            return self.nodes([key])
+        by_id = re.match(r"\s*(n\d+)\b", key)  # "n8", or "n8 Name" copied from the index
+        if by_id:
+            return self.nodes([by_id.group(1)])
         words = set(re.findall(r"\w+", key.lower()))
         if not words:
             return []
@@ -124,9 +132,12 @@ class Graph:
         preview = os.environ.get("MEMORY_DELETE_PREVIEW") == "1"
         refs: dict[str, str] = {}
         done: dict[str, int] = {}
+        # the model sometimes links "a2" without giving refs: then it means the 2nd add
+        for number, add in enumerate((o for o in ops if isinstance(o, dict) and o.get("op") == "add"), 1):
+            add.setdefault("ref", f"a{number}")
         errors: list[str] = []
         # Deletes run last, so nothing in the same response can bring a target back.
-        order = {"add": 0, "update": 1, "link": 2, "unlink": 3, "delete": 4, "delete_message": 5}
+        order = {"add": 0, "update": 1, "link": 2, "unlink": 3, "delete": 4, "redact": 5, "delete_message": 6}
         ops = [o for o in ops if isinstance(o, dict) and o.get("op") in order]
         with self.store.lock:
             for op in sorted(ops, key=lambda o: order[o["op"]]):
@@ -134,17 +145,20 @@ class Graph:
                 mid = op.get("source_message") if op.get("source_message") in stamps else current
                 ts = stamps[mid]
                 try:
-                    if kind.startswith("delete") and preview:
+                    if (kind.startswith("delete") or kind == "redact") and preview:
                         target = op.get("id") or op.get("message_id")
                         with self.db:
                             self.db.execute("INSERT INTO proposed_deletions VALUES (?,?,?)", (mid, kind, target))
+                    elif kind == "redact":
+                        from redact import redact  # imported here: redact -> recall -> graph
+                        redact(self, op["message_id"], op["text"])
                     elif kind == "delete_message":
                         self.delete_message(op["message_id"])
                     else:
                         with self.db:
                             getattr(self, f"_{kind}")(op, refs, mid, ts)
                     done[kind] = done.get(kind, 0) + 1
-                except (KeyError, ValueError, TypeError) as e:
+                except Exception as e:  # one bad operation must not stop the deletions after it
                     errors.append(f"{kind}: {type(e).__name__} {e}")
         return {"applied": done, "errors": errors}
 
@@ -172,7 +186,7 @@ class Graph:
         if not values[1]:
             raise ValueError("add without a name")
         cur = self.db.execute(
-            f"INSERT INTO nodes ({','.join(FIELDS)}, updated) VALUES (?,?,?,?,?,?)", [*values, ts])
+            f"INSERT INTO nodes ({','.join(FIELDS)}, updated) VALUES ({'?,' * len(FIELDS)}?)", [*values, ts])
         node_id = f"n{cur.lastrowid}"
         op["assigned"] = node_id  # visible in the debug log
         if op.get("ref"):
@@ -187,6 +201,11 @@ class Graph:
         changed = {f: _text(op[f]) for f in FIELDS if f in op}
         if "type" in changed and changed["type"] not in TYPES:
             raise ValueError(f"unknown type {changed['type']!r}")
+        for field in op.get("clear") or []:  # a targeted erase
+            if field in ("kind", "detail", "time", "priority", "status"):
+                changed[field] = None
+        if op.get("purge"):  # part of a forget request: drop the old values from history
+            self.db.execute("DELETE FROM changes WHERE node = ?", (node_id,))
         changed["updated"] = ts
         self.db.execute(f"UPDATE nodes SET {', '.join(f'{f} = ?' for f in changed)} WHERE num = ?",
                         [*changed.values(), int(node_id[1:])])

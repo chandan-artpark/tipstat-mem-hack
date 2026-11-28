@@ -23,8 +23,10 @@ from agents.run_config import ModelInputData
 from mcp.types import CallToolResult, TextContent
 
 from agent import run_agent, run_tools, tokens
-from graph import Graph, describe
-from recall import cost, fetch, fit, prompt_file, sections
+from graph import Graph
+from rank import rank
+from recall import (cost, fetch, fit, forget_lines, head_start, index_lines, prompt_file, sections, standing,
+                    user_lines)
 from schema import parse_plan
 from store import MessageStore
 
@@ -39,6 +41,8 @@ OLD_RESULT = 220        # an older result, once the call is getting large
 SOFT_CALL = 6500        # shrink older results above this
 HARD_CALL = 7500        # never send more (limit 8,000)
 LOOP_BUDGET = 53000     # all loop calls (total limit 60,000, incl. plan and last call)
+READ_LIMIT = 10         # app lookups per job; after that the agent must act
+HEAD_START = 400        # keyword matches shown to call 1
 MAX_TURNS = 10          # model calls in the loop (limit 12 with plan and last call)
 TOTAL_SECONDS = 84.0    # of the 90 s
 FINAL_SECONDS = 9.0     # kept back for the last call
@@ -73,6 +77,7 @@ class World(MCPServerStreamableHttp):
                          tool_filter=lambda context, tool: tool.name.split("_", 1)[0] in apps)
         self.trace = trace
         self.done: set[str] = set()
+        self.reads = 0
 
     async def call_tool(self, tool_name, arguments, meta=None):
         key = f"{tool_name} {json.dumps(arguments, sort_keys=True, ensure_ascii=False)}"
@@ -81,6 +86,11 @@ class World(MCPServerStreamableHttp):
         if key in self.done:
             entry.update(ok=False, result="blocked: identical write already done")
             return _tool_result("Already done earlier in this job; not repeated.", True)
+        if tool_name not in WRITES:
+            self.reads += 1
+            if self.reads > READ_LIMIT:
+                entry.update(ok=False, result="blocked: lookup limit")
+                return _tool_result("Lookup limit reached. Act now on what you have, then reply.", True)
         result = await super().call_tool(tool_name, arguments, meta)
         text = "\n".join(c.text for c in result.content if getattr(c, "text", None))
         failed = bool(result.is_error)
@@ -97,39 +107,23 @@ def _tool_result(text: str, failed: bool):
 def _memory_tool(store: MessageStore, graph: Graph, trace: list):
     @function_tool(strict_mode=False)
     def memory_search(nodes: list[str] | None = None, search: list[str] | None = None,
-                      messages: list[str] | None = None) -> str:
+                      messages: list[str] | None = None, time: list[str] | None = None) -> str:
         """Look in the user's memory.
 
         Args:
             nodes: names of people, things or events (or node ids) to read in full.
             search: words to look up in earlier messages.
             messages: message ids to read word for word.
+            time: dates or "from..to" ranges (YYYY-MM-DD): what happens or was sent then.
         """
-        request = {"nodes": nodes or [], "search": search or [], "messages": messages or []}
+        request = {"nodes": nodes or [], "search": search or [], "messages": messages or [],
+                   "time": time or []}
         text, found = fetch(store, graph, request, SEARCH_ROOM, list_others=False)
         trace.append({"step": "memory_search", **{k: v for k, v in request.items() if v},
                       "found": found["nodes"] + found["messages"]})
         return text
 
     return memory_search
-
-
-def _standing(graph: Graph, now: str, skip: set[str]) -> list[str]:
-    """Rules and preferences, then what is still ahead, then the other open items and events."""
-    def rank(node):
-        if any(w in (node["kind"] or "").lower() for w in ("rule", "preference", "routine")):
-            return 0
-        if (node["time"] or "")[:10] >= now[:10]:
-            return 1
-        return 2 if not node["time"] else 3
-
-    nodes = [n for n in graph.nodes() if n["type"] in ("event", "other") and n["id"] not in skip]
-    return fit([describe(n) for n in sorted(nodes, key=rank)], ALWAYS_ROOM)
-
-
-def _forget_requests(store: MessageStore) -> list[str]:
-    rows = store.search("forget", limit=5, type="chat")
-    return fit([f"{r['id']} {r['ts'][:16]} {' '.join(r['text'].split())[:220]}" for r in rows], FORGET_ROOM)
 
 
 def _output_text(item: dict) -> str:
@@ -191,13 +185,17 @@ def act_on_request(store: MessageStore, graph: Graph, request: str, world: dict)
     usage = {"calls": 0, "tokens": 0}
 
     # call 1: plan and read request
-    plan = {"tasks": [], "apps": [], "nodes": [], "messages": [], "search": []}
+    plan = {"tasks": [], "apps": [], "nodes": [], "messages": [], "search": [], "time": []}
     try:
         instructions = prompt_file("act_plan.md")
         room = PLAN_CALL - tokens(instructions) - tokens(asked) - 60
         history = fit(graph.history(), PLAN_HISTORY)
-        index = fit([f"{n['id']} | {n['type']} | {n['name']}" for n in graph.nodes()], room - cost(history))
-        prompt = sections([("MEMORY INDEX (id | type | name)", index),
+        user = fit(user_lines(graph), 150)
+        found = head_start(store, request, HEAD_START)
+        index = index_lines([n for _, _, n in rank(graph, now, request)], room - cost(history + user + found),
+                            ranked=True)
+        prompt = sections([("THE USER", user), ("MESSAGES MATCHING THE REQUEST'S WORDS", found),
+                           ("MEMORY INDEX (type: id name; ...)", index),
                            ("RECENT CHANGES (newest first)", history)]) + "\n\n" + asked
         result = run_agent(instructions, prompt, timeout=12, json_reply=True, max_turns=1, max_tokens=700)
         plan = parse_plan(result.text)
@@ -207,18 +205,21 @@ def act_on_request(store: MessageStore, graph: Graph, request: str, world: dict)
         plan["search"] = [request]
 
     # code: memory for the loop
-    memory, fetched = fetch(store, graph, plan, MEMORY_ROOM, list_others=False)
+    memory, fetched = fetch(store, graph, plan, MEMORY_ROOM, list_others=False, query=request)
     trace.append({"step": "fetched", **fetched})
     tasks = plan["tasks"] or [request]
     prompt = "\n\n".join([
         asked,
         "# TASKS (one at a time, in this order)\n" + "\n".join(f"{i}. {t}" for i, t in enumerate(tasks, 1)),
         memory,
-        sections([("RULES, EVENTS AND OPEN ITEMS FROM MEMORY", _standing(graph, now, set(fetched["nodes"]))),
-                  ("MESSAGES THAT MENTION FORGETTING", _forget_requests(store))]),
+        sections([("ALWAYS IN VIEW (the user, rules, coming up, open and recently finished)",
+                   standing(graph, now, ALWAYS_ROOM, set(fetched["nodes"]))[0]),
+                  ("MESSAGES THAT MENTION FORGETTING", forget_lines(store, FORGET_ROOM))]),
     ])
     apps = {a.lower() for a in plan["apps"]} & set(APPS)
     apps = (apps | set(ALWAYS_APPS)) if apps else set(APPS)
+    if apps & {"slack", "email"} or "contacts" in {a.lower() for a in plan["apps"]}:
+        apps |= {"slack", "email"}  # messaging someone: the agent must see both to pick the right one
 
     # the loop
     try:

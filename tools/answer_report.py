@@ -35,7 +35,7 @@ def build(run_dir: str, data: str = "data/dev/persona_a") -> str:
                  f"Evidence cited: {', '.join(cited) or 'none'} · expected: {', '.join(q.get('evidence', [])) or 'none'}", ""]
         for step in r.get("trace", []):
             if step["step"] == "read request":
-                asked = "; ".join(f"{k}: {', '.join(step[k])}" for k in ("nodes", "messages", "search") if step.get(k))
+                asked = "; ".join(f"{k}: {', '.join(step[k])}" for k in ("nodes", "messages", "search", "time") if step.get(k))
                 body.append(f"- Asked to read ({step['index_shown']} entities listed): {asked or 'nothing'}")
             elif step["step"] == "fetched":
                 got = "; ".join(f"{k}: {', '.join(step[k])}" for k in ("nodes", "messages", "not_found") if step.get(k))

@@ -13,7 +13,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from graph import TYPES, Graph  # noqa: E402
 from store import MessageStore, render  # noqa: E402
 
-FIELDS = ("type", "kind", "name", "detail", "time")
+FIELDS = ("type", "kind", "name", "detail", "time", "priority", "status")
 
 
 def build(memory_dir: str, data: str = "data/dev/persona_a") -> str:
@@ -41,6 +41,7 @@ def build(memory_dir: str, data: str = "data/dev/persona_a") -> str:
             refs[op.get("ref")] = node
             extra = f"/{op['kind']}" if op.get("kind") else ""
             when = f" · time {op['time']}" if op.get("time") else ""
+            when += "".join(f" · {f} {op[f]}" for f in ("priority", "status") if op.get(f))
             return f"- **ADD** `{node}` [{op['type']}{extra}] **{op['name']}**: {op.get('detail', '')}{when}{source}"
         if kind == "update":
             node = refs.get(op["id"], op["id"])
@@ -50,11 +51,14 @@ def build(memory_dir: str, data: str = "data/dev/persona_a") -> str:
                 if field in op and op[field] != old.get(field):
                     lines.append(f"    - {field}: {old.get(field, '(empty)')}  \n      → {op[field]}")
                     old[field] = op[field]
+            lines += [f"    - {field}: erased" for field in op.get("clear") or []]
             return "\n".join(lines if len(lines) > 1 else [lines[0] + " (no change)"])
         if kind in ("link", "unlink"):
             return f"- **{kind.upper()}** {name(op['from'], refs)} —_{op['label']}_→ {name(op['to'], refs)}{source}"
         if kind == "delete":
             return f"- **DELETE** {name(op['id'])}"
+        if kind == "redact":
+            return f"- **REDACT** from {op['message_id']} (words not repeated here)"
         return f"- **DELETE MESSAGE** {op['message_id']}"
 
     body = []
@@ -66,7 +70,7 @@ def build(memory_dir: str, data: str = "data/dev/persona_a") -> str:
             body += [f"Also ingested here (queued earlier): {', '.join(r['batch'][:-1])}", ""]
         request, fetched = r.get("request"), r.get("fetched")
         if request is not None:
-            asked = [f"{k}: {', '.join(v)}" for k, v in request.items() if v]
+            asked = [f"{k}: {', '.join(v) if isinstance(v, list) else v}" for k, v in request.items() if v]
             body += ["**Call 1 asked to read:** " + ("; ".join(asked) or "nothing"), ""]
         if fetched:
             got = []
@@ -79,8 +83,8 @@ def build(memory_dir: str, data: str = "data/dev/persona_a") -> str:
             body += ["**Fetched:** " + ("; ".join(got) or "nothing"), ""]
         if "ops" in r:
             refs: dict = {}
-            ordered = sorted(r["ops"], key=lambda o: ["add", "update", "link", "unlink", "delete",
-                                                      "delete_message"].index(o["op"]))
+            ordered = sorted(r["ops"], key=lambda o: ["add", "update", "link", "unlink", "redact",
+                                                      "delete", "delete_message"].index(o["op"]))
             body += ["**Call 2 wrote:**", ""] + ([write(op, refs) for op in ordered] or ["- nothing"]) + [""]
         if r.get("unread_writes"):
             body += [f"⚠ Changed without reading in full: {', '.join(r['unread_writes'])}", ""]

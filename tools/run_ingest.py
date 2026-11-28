@@ -59,6 +59,10 @@ def main() -> None:
     env.setdefault("OPENROUTER_API_KEY", env.get("OPENAI_API_KEY", ""))
     if delete:
         env["MEMORY_DELETE_PREVIEW"] = "0"
+    prompts = os.path.abspath(os.path.join(out, "prompts"))  # frozen, so edits don't affect this run
+    shutil.rmtree(prompts, ignore_errors=True)
+    shutil.copytree("prompts", prompts)
+    env["PROMPTS_DIR"] = prompts
 
     proxy_port, port = free_port(), free_port()
     gateway, system = f"http://localhost:{proxy_port}", f"http://localhost:{port}"

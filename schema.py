@@ -13,7 +13,7 @@ from typing import List, Literal, Optional, Union
 
 from pydantic import BaseModel, ConfigDict, Field
 
-NodeType = Literal["person", "place", "organisation", "work_item", "event", "media", "other"]
+NodeType = Literal["person", "place", "organisation", "work_item", "event", "media", "carry", "other"]
 
 
 class _Op(BaseModel):
@@ -33,6 +33,8 @@ class Add(_Write):
     kind: Optional[str] = None
     detail: Optional[str] = None
     time: Optional[str] = None
+    priority: Optional[str] = None
+    status: Optional[str] = None
 
 
 class Update(_Write):
@@ -43,6 +45,9 @@ class Update(_Write):
     kind: Optional[str] = None
     detail: Optional[str] = None
     time: Optional[str] = None
+    priority: Optional[str] = None
+    status: Optional[str] = None
+    clear: Optional[List[str]] = None   # fields to erase
 
 
 class Link(_Write):
@@ -62,14 +67,22 @@ class DeleteMessage(_Op):
     message_id: str
 
 
+class Redact(_Op):
+    op: Literal["redact"]
+    message_id: str
+    text: str                  # the exact words to remove from that message
+
+
 class Ops(_Op):
-    ops: List[Union[Add, Update, Link, Delete, DeleteMessage]]
+    ops: List[Union[Add, Update, Link, Delete, DeleteMessage, Redact]]
 
 
 class ReadRequest(_Op):
     nodes: List[str] = []      # node ids or names, from the graph
     messages: List[str] = []   # message ids, shown word for word
     search: List[str] = []     # words or names to look up in earlier messages
+    time: List[str] = []       # dates or "from..to" ranges
+    forget: bool = False       # the user asked to forget something
 
 
 class AnswerReply(_Op):
@@ -78,6 +91,7 @@ class AnswerReply(_Op):
 
 
 class ActPlan(_Op):
+    time: List[str] = []
     tasks: List[str] = []
     apps: List[str] = []
     nodes: List[str] = []
@@ -96,7 +110,7 @@ def parse_read(reply: str) -> dict:
     """The validated read request; raises ValueError if invalid."""
     request = ReadRequest.model_validate_json(_json(reply))
     if not request.model_fields_set:
-        raise ValueError("reply has none of nodes, messages, search")
+        raise ValueError("reply has none of nodes, messages, search, time")
     return request.model_dump()
 
 

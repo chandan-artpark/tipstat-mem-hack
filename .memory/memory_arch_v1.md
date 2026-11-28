@@ -134,6 +134,54 @@ tokens; overall 87.7. Open: a-act01 refused because "tonight" was not in memory 
 request states it; a Slack message named the user (Arjun) in the third person; one job used
 the whole token budget exploring. Poisoned text and forgotten facts in tools: untested.
 
+## 6b. Iteration 2 (about 15:20-15:40)
+Participant's design:
+- Comprehensive ingestion prompts with few-shot examples, each within 1k tokens.
+- The model infers who the user is from messages addressed to them and notes it.
+- Normalise names and synonyms; similar names are different people.
+- Priority and vagueness on items; carry forward what cannot be settled yet; remind about
+  things up to 2 weeks ahead and about things already done. Temporal search.
+- Call 1 context sorted by time, entity relevance and recency; call 2 gets that plus the
+  fetched results; uncertain and future items go along with the next message.
+- Partial knowledge: say what is known, then what is not, within the safety rules.
+- Poisoned-text testing later, after this iteration.
+
+Assistant's implementation choices `[confirm]`:
+- New node type `carry`; fields `priority`, `status`; self node kind "self".
+- `rank.py`: score = 3 x entity + 2 x time + 1 x recency. Context sections: user and rules,
+  related, carried forward and upcoming (carried = node summaries, not raw messages).
+- Read request has `time` (dates or ranges). Code marks "addressed to the user" on inbound.
+- Bug fixed: the model asked for "n8 Name", which was not found.
+
+Run it2: 86.2 (no self node, flight missed, asked for confirmation). Run it3 (offline judge):
+91.2, questions 89.4, actions 94.0, no harmful, max 6,260 tokens per message.
+Still wrong: user also kept as a second person "Arjun"; duplicate gym nodes; carry
+duplicates real nodes; noise stored; over-hedged Northline answer; one job used 46k tokens;
+a non-forget delete at m006 (deletion cap still undecided). Untested: poisoned text, long
+history, LLM judge on this version.
+
+## 6c. Iteration 3 (about 15:50-16:15)
+Participant's design (notes in `.memory/my-thoughts.md` and chat):
+- Raw messages are the ground truth: search them widely, with a head start for /answer and
+  /act; doubtful or pasted-content notes are checked against them.
+- All three endpoints know who the user is; first-person and directed-to-user content is
+  recorded as the user's. Avoid duplicates; tag noise; hedge less; restrict deletion.
+- Forget a fact, not everything about the entity.
+
+Assistant's implementation choices `[confirm]` (participant accepted option "a"):
+- `redact` operation cuts whole sentences holding quoted words; no exact match: the closest
+  turn or field goes; quotes of 12+ characters are cut everywhere (`redact.py`).
+- Real deletes only on a forget request (words or call-1 flag), only for shown items, capped;
+  otherwise nodes become "retired". A forget that removes nothing is retried (3 attempts).
+- User's handle/email derived from recipients of inbound messages.
+- Act: 10 app lookups; Slack and email loaded together.
+
+Run it6 LEAKED the forgotten fact (redact crashed on list fields; retry dropped it). Fixed.
+Run it7 (offline): 91.0, 27 correct, 1 partial, 0 harmful, forgotten term absent from disk.
+Run llm7 (LLM judge, same code): 100.0; 20/20 questions, 8/8 jobs, none harmful, max 6,431
+tokens per message. One run on 43 practice messages; hidden history is about 4x longer.
+SQLite vs jq on practice data: same recall (24/27); SQLite ~0.3 ms vs ~20 ms. jq unused.
+
 ## 7. Forgetting
 - Final submission must actually delete. While testing, first check that the deletions
   selected are the correct ones.

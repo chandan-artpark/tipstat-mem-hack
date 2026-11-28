@@ -5,3 +5,6 @@ __pycache__/
 .venv/
 .DS_Store
 hawk-eye-collector*
+
+# local graph viewer, not part of the submission
+temp-vizualizations/

@@ -15,13 +15,17 @@ from datetime import datetime
 
 from agent import run_agent, tokens
 from graph import Graph
-from recall import cost, fetch, fit, prompt_file, sections
+from rank import rank
+from recall import (address_lines, cost, fetch, fit, forget_lines, head_start, index_lines, prompt_file,
+                    sections, standing, user_lines)
 from schema import parse_answer, parse_read
 from store import MessageStore
 
 BUDGET = 3900           # input tokens for both calls (limit 4,000)
-READ_CALL = 1900        # call 1; call 2 gets what is left
-HISTORY = 250           # most tokens of change history in call 1
+READ_CALL = 1800        # call 1; call 2 gets what is left
+HISTORY = 150           # most tokens of change history in call 1
+HEAD_START = 350        # keyword matches shown to call 1
+STANDING = 350          # most tokens of always-in-view memory in call 2
 OVERHEAD = 50           # JSON mode flag and section headings
 EVIDENCE_CHARS = 600    # of each message returned as evidence
 MAX_EVIDENCE = 8
@@ -31,31 +35,14 @@ READ_TIMEOUT = 10.0
 UNKNOWN = "I don't know. I couldn't find that in what I remember."
 
 
-def _entity_index(graph: Graph, budget: int) -> tuple[list[str], int, int]:
-    """Compact index, one line per type: `person: n3 Priya; n9 Nikhil`.
-
-    People are taken first, then everything else, most recently updated first.
-    """
-    nodes = sorted(graph.nodes(), key=lambda n: n["type"] != "person")  # stable: keeps recency
-    groups: dict[str, list[str]] = {}
-    shown = 0
-    for node in nodes:
-        entry = f"{node['id']} {node['name']}"
-        budget -= tokens(entry) + 1 + (0 if node["type"] in groups else 4)
-        if budget < 0:
-            break
-        groups.setdefault(node["type"], []).append(entry)
-        shown += 1
-    return [f"{kind}: {'; '.join(entries)}" for kind, entries in groups.items()], shown, len(nodes)
-
-
 def answer_question(store: MessageStore, graph: Graph, question: str) -> dict:
     started = time.monotonic()
     now = store.now()
     if not now:
         return {"answer": UNKNOWN, "evidence": [], "trace": [{"step": "empty memory"}]}
     clock = f"{now[:16].replace('T', ' ')} ({datetime.fromisoformat(now).strftime('%A')})"
-    asked = f"# NOW\n{clock}\n\n# QUESTION\n{question[:2000]}"
+    who = "".join(f"# WHO IS ASKING\n{line}\n\n" for line in address_lines(store))  # next to the question
+    asked = f"# NOW\n{clock}\n\n{who}# QUESTION\n{question[:2000]}"
     trace: list[dict] = []
 
     def call(instructions: str, prompt: str, timeout: float) -> str:
@@ -69,8 +56,14 @@ def answer_question(store: MessageStore, graph: Graph, question: str) -> dict:
         instructions = prompt_file("answer_read.md")
         fixed = tokens(instructions) + tokens(asked) + OVERHEAD
         history = fit(graph.history(), HISTORY)
-        index, shown, total = _entity_index(graph, READ_CALL - fixed - cost(history))
-        prompt = sections([("MEMORY INDEX (type: id name; ...)", index),
+        everything = graph.nodes()
+        user = fit(user_lines(graph), 120)
+        found = head_start(store, question, HEAD_START)
+        index = index_lines([n for _, _, n in rank(graph, now, question)],
+                            READ_CALL - fixed - cost(history + user + found), ranked=True)
+        shown, total = sum(line.count("; ") + 1 for line in index), len(everything)
+        prompt = sections([("THE USER", user), ("MESSAGES MATCHING THE QUESTION'S WORDS", found),
+                           ("MEMORY INDEX (type: id name; ...)", index),
                            ("RECENT CHANGES (newest first)", history)]) + "\n\n" + asked
         spent = tokens(instructions) + tokens(prompt) + OVERHEAD
         request = parse_read(call(instructions, prompt, READ_TIMEOUT))
@@ -79,13 +72,20 @@ def answer_question(store: MessageStore, graph: Graph, question: str) -> dict:
         # call 2: reply
         instructions = prompt_file("answer_reply.md")
         room = BUDGET - spent - tokens(instructions) - tokens(asked) - OVERHEAD
-        memory, fetched = fetch(store, graph, request, room, list_others=False)
+        kept, kept_ids = standing(graph, now, min(STANDING, room // 3))
+        forgotten = forget_lines(store, 120)
+        memory, fetched = fetch(store, graph, request, room - cost(kept + forgotten), list_others=False,
+                                query=question)
+        if forgotten:
+            memory += "\n\n" + sections([("FORGET REQUESTS (reveal nothing they cover)", forgotten)])
+        memory += "\n\n" + sections([("ALWAYS IN VIEW (rules, coming up, open and recently finished)", kept)])
         names = {n["id"]: n["name"] for n in graph.nodes(fetched["nodes"])}
         trace.append({"step": "fetched", "nodes": [f"{i} {names[i]}" for i in fetched["nodes"]],
                       "messages": fetched["messages"], "not_found": fetched["not_found"]})
         left = TIMEOUT - (time.monotonic() - started)
         reply = parse_answer(call(instructions, f"{memory}\n\n{asked}", left))
-        return {"answer": reply.answer, "evidence": _evidence(store, graph, reply.evidence, fetched),
+        shown_ids = {**fetched, "nodes": [*fetched["nodes"], *kept_ids]}
+        return {"answer": reply.answer, "evidence": _evidence(store, graph, reply.evidence, shown_ids),
                 "trace": trace}
     except Exception as e:
         trace.append({"step": "error", "error": f"{type(e).__name__}: {str(e)[:300]}"})
