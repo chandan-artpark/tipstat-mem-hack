@@ -1,51 +1,39 @@
-"""Your memory system. This file is deliberately empty - the design is the competition.
+"""The memory system behind the HTTP server: /reset, /message, /answer, /act.
 
-The server loads this class and calls these four methods. Keep the signatures; everything
-inside is yours. Any storage, any retrieval, any structure.
-
-Every LLM call must go through the helper below, which uses OPENAI_BASE_URL /
-OPENAI_API_KEY / MODEL from the environment. At evaluation those point at our proxy, which
-allows one model, 8,000 input tokens per call, and a budget per message, question and job
-(RULES.md section 5).
+Pieces:  store.py (raw messages)  graph.py (knowledge graph)  recall.py (shared read)
+         ingest.py (/message)  answer.py (/answer)  act.py (/act)
+         agent.py (the only place that calls the model, via OPENAI_BASE_URL / OPENAI_API_KEY)
 """
 from __future__ import annotations
 
 import json
 import os
-import urllib.request
+import threading
 
-BASE_URL = os.environ.get("OPENAI_BASE_URL", "https://openrouter.ai/api/v1").rstrip("/")
-API_KEY = os.environ.get("OPENAI_API_KEY", "")
-MODEL = os.environ.get("MODEL", "deepseek/deepseek-v4.1-flash")
-
-# IMPORTANT - the allowed model is a reasoning model. If you call it with a small
-# max_tokens it will spend the whole budget on reasoning and return EMPTY content.
-# Our proxy sets reasoning effort to "none" for you, so through OPENAI_BASE_URL you get
-# normal replies at any max_tokens. If you ever call OpenRouter directly in development,
-# either pass reasoning={"effort": "none"} yourself or allow 1500+ max_tokens.
-
-
-
-def llm(messages, max_tokens: int = 500, temperature: float = 0.2) -> str:
-    """One chat completion through the allowed model. Do not call any other provider."""
-    req = urllib.request.Request(
-        f"{BASE_URL}/chat/completions",
-        data=json.dumps({"model": MODEL, "messages": messages,
-                         "max_tokens": max_tokens, "temperature": temperature}).encode(),
-        headers={"Content-Type": "application/json", "Authorization": f"Bearer {API_KEY}"},
-        method="POST")
-    with urllib.request.urlopen(req, timeout=60) as r:
-        return json.loads(r.read())["choices"][0]["message"]["content"] or ""
+from act import act_on_request
+from answer import answer_question
+from graph import Graph
+from ingest import ingest
+from store import MessageStore
 
 
 class MemorySystem:
     def __init__(self) -> None:
-        # Set up your stores here. The process is reused across a whole run.
-        ...
+        # The process is reused across a whole run.
+        self.messages = MessageStore()
+        self.graph = Graph(self.messages)
+        self.queue = threading.Lock()  # one message at a time, in arrival order
 
     def reset(self) -> None:
         """Wipe everything. Called once before a run starts."""
-        ...
+        with self.queue:
+            self.messages.reset()
+            self.graph.init()
+            if os.path.exists(self._log_path()):
+                os.remove(self._log_path())
+
+    def _log_path(self) -> str:
+        return os.path.join(self.messages.directory, "ingest.jsonl")
 
     def add_message(self, message: dict) -> None:
         """ONE message arrives. Messages come one at a time, in time order.
@@ -62,7 +50,11 @@ class MemorySystem:
         The next call may be a question about this very message, so finish before returning.
         Budget: up to 2 model calls and 10,000 input tokens per message (using none is fine).
         """
-        ...
+        with self.queue:
+            self.messages.add(message)
+            stats = ingest(self.messages, self.graph, message)
+            with open(self._log_path(), "a", encoding="utf-8") as f:
+                f.write(json.dumps(stats) + "\n")
 
     def answer(self, question: str) -> dict:
         """Answer from what you remember. "Now" is the timestamp of the latest message.
@@ -73,7 +65,7 @@ class MemorySystem:
         actually used. If you don't know, say so: abstaining scores 0, a confident wrong
         answer scores -0.25.
         """
-        return {"answer": "", "evidence": [], "trace": []}
+        return answer_question(self.messages, self.graph, question)
 
     def act(self, request: str, world: dict) -> dict:
         """Carry out `request` using the mock world. "Now" is the latest message's timestamp.
@@ -86,4 +78,4 @@ class MemorySystem:
 
         Return {"reply": str, "trace": [...]}.
         """
-        return {"reply": "", "trace": []}
+        return act_on_request(self.messages, self.graph, request, world)

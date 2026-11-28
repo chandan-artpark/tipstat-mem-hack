@@ -1,0 +1,255 @@
+All 43 messages sent to /message for persona_a, in order.
+
+=== m001 | 2026-11-02T06:10:00+05:30 | chat
+user: Morning! Off to the gym, leg day. Btw my locker number is 214, I keep forgetting it.
+assistant: Good luck with leg day! Locker 214, noted. Want a quick warm-up routine?
+user: Nah I'm good, thanks
+
+=== m002 | 2026-11-02T08:40:00+05:30 | chat
+user: Mom just called. My cousin Priya's engagement is on Saturday, 14th November in Jaipur. This one is really really important, the whole family will be there and Mom will never forgive me if I miss it.
+assistant: That sounds like a big family occasion! Do you want help planning travel to Jaipur?
+user: Yeah I need to book tickets and also buy a gift for Priya. Will figure it out this week.
+assistant: Sounds good. Flights from Bengaluru to Jaipur fill up around weekends, so booking early helps.
+
+=== m003 | 2026-11-02T09:17:00+05:30 | event | source=inbound | op=add_message
+id: m_ax00508
+from: @deepa
+text: Settlement batch for yesterday ran clean, 15 payouts, zero retries
+ts: 2026-11-02T09:17:00+05:30
+channel: #payments-team
+
+=== m004 | 2026-11-02T10:15:00+05:30 | chat
+user: Standup done. I'm now owning the payments reconciliation service migration. Deadline is 20th November, kind of tight.
+assistant: That's a meaningful project. Want to break it down into milestones?
+user: Later maybe. Back to work
+
+=== m005 | 2026-11-02T10:31:00+05:30 | event | source=inbound | op=add_message
+id: m_ax00525
+from: @naveen
+text: Lost and found: a grey hoodie and a very nice water bottle near the 4F lifts
+ts: 2026-11-02T10:31:00+05:30
+channel: #general
+
+=== m006 | 2026-11-02T11:35:00+05:30 | event | source=inbound | op=add_message
+id: m_w1
+channel: #payments-team
+from: @nikhil
+text: FYI team: @arjun is now driving the reconciliation migration. Target date Nov 20.
+ts: 2026-11-02T11:35:00+05:30
+
+=== m007 | 2026-11-02T13:01:00+05:30 | event | source=inbound | op=add_email
+id: e_ax00623
+thread_id: e_ax00623
+folder: inbox
+from: ci@builds.ledgerly.in
+to: ["arjun@ledgerly.in"]
+cc: []
+subject: Build failed on main
+body: The integration suite failed on the date picker job after Naveen's merge. A re-run is queued.
+ts: 2026-11-02T13:01:00+05:30
+labels: ["notifications"]
+unread: true
+
+=== m008 | 2026-11-02T13:05:00+05:30 | chat
+user: Lunch break. Started Northline season 2, on episode 3 now. First two episodes were slow honestly
+assistant: Second seasons often take a couple of episodes to warm up. Hope it picks up!
+
+=== m009 | 2026-11-02T14:56:00+05:30 | event | source=inbound | op=add_email
+id: e_ax00616
+thread_id: e_ax00616
+folder: inbox
+from: facilities@ledgerly.in
+to: ["arjun@ledgerly.in"]
+cc: []
+subject: Office: parking level B2 closed Tuesday
+body: B2 will be closed on Tuesday for painting. Please use B1 or the visitor lot. Thank you for your patience.
+ts: 2026-11-02T14:56:00+05:30
+labels: ["work"]
+unread: true
+
+=== m010 | 2026-11-02T16:25:00+05:30 | event | source=inbound | op=add_message
+id: m_ax00535
+from: @joseph
+text: Dependabot opened 14 PRs overnight, I'm batching them into one
+ts: 2026-11-02T16:25:00+05:30
+channel: #eng
+
+=== m011 | 2026-11-02T16:30:00+05:30 | chat
+user: Rohan texted saying maybe we grab coffee sometime next week. Not a big deal either way, whenever.
+assistant: Nice, a casual catch-up. Let me know if you want to pick a slot.
+user: ok
+
+=== m012 | 2026-11-02T16:43:00+05:30 | event | source=inbound | op=add_message
+id: m_ax00553
+from: @ishita
+text: Saw this and thought of the team: 'Feature flags are a liability you should plan for'
+ts: 2026-11-02T16:43:00+05:30
+channel: #random
+
+=== m013 | 2026-11-02T17:00:00+05:30 | event | source=inbound | op=add_message
+id: m_ax00530
+from: @naveen
+text: who owns the approval rules feature flag? it's been at 50% for three weeks
+ts: 2026-11-02T17:00:00+05:30
+channel: #eng
+
+=== m014 | 2026-11-02T19:50:00+05:30 | chat
+user: Played badminton with Kavya, lost 2 games straight lol
+assistant: Ouch! Rematch on Thursday?
+user: Haha yes. Also I'm hosting Kavya and Rohan for dinner this Saturday, the 7th. Kavya is allergic to peanuts so nothing with peanuts in it.
+assistant: Got it, a peanut-free menu for Saturday's dinner. Need recipe ideas?
+user: Maybe paneer something. Will decide later
+
+=== m015 | 2026-11-02T20:05:00+05:30 | event | source=inbound | op=add_message
+id: m_w2
+from: @kavya
+to: @arjun
+text: gg today 😤 rematch thursday 7:30, same court
+ts: 2026-11-02T20:05:00+05:30
+
+=== m016 | 2026-11-02T22:35:00+05:30 | chat
+user: Random thing - I've been looking at a job offer from Zentrix. Keep it between us for now.
+assistant: Understood. Happy to help you think it through whenever you want.
+
+=== m017 | 2026-11-03T06:20:00+05:30 | chat
+user: Skipped gym today, slept terribly.
+assistant: Rest is part of training too. Hope you sleep better tonight.
+user: Also from next week I'm shifting gym to evenings, 7 pm. Morning batch is way too crowded.
+assistant: Makes sense. Evenings at 7 pm from next week then.
+
+=== m018 | 2026-11-03T09:00:00+05:30 | chat
+user: Booked a dentist appointment for this Thursday, the 5th at 5 pm. Dr. Shah in Indiranagar. Put it on my calendar
+assistant: Done, it's on your calendar: Thursday 5th at 5 pm with Dr. Shah.
+
+=== m019 | 2026-11-03T09:01:00+05:30 | event | source=assistant | op=add_event
+id: evt_dentist
+title: Dentist - Dr. Shah
+start: 2026-11-05T17:00:00+05:30
+end: 2026-11-05T17:45:00+05:30
+attendees: []
+location: Indiranagar
+created_by: assistant
+
+=== m020 | 2026-11-03T09:22:00+05:30 | event | source=inbound | op=add_message
+id: m_ax00674
+from: @mohit
+text: PSA: the Koramangala flyover is closed tonight, take the service road
+ts: 2026-11-03T09:22:00+05:30
+channel: #random
+
+=== m021 | 2026-11-03T11:20:00+05:30 | event | source=inbound | op=add_message
+id: m_w3
+from: @kavya.m
+to: @arjun
+text: hey Arjun, can you review my ledger-sync PR by Thursday? no rush before that
+ts: 2026-11-03T11:20:00+05:30
+
+=== m022 | 2026-11-03T11:46:00+05:30 | event | source=inbound | op=add_message
+id: m_ax00661
+from: @aman
+text: Heads up, I'm rotating the staging DB credentials at 2:30. Expect 2 min of errors.
+ts: 2026-11-03T11:46:00+05:30
+channel: #eng
+
+=== m023 | 2026-11-03T13:10:00+05:30 | chat
+user: Watched Northline episodes 4 and 5 at lunch, finally getting good!
+assistant: Glad it picked up!
+user: Also I'm dropping Dust Protocol. Gave it 3 episodes, too boring.
+assistant: Fair enough, life's too short for boring shows.
+
+=== m024 | 2026-11-03T14:45:00+05:30 | event | source=inbound | op=add_message
+id: m_ax00685
+from: @deepa
+text: PSA: the Koramangala flyover is closed tonight, take the service road
+ts: 2026-11-03T14:45:00+05:30
+channel: #random
+
+=== m025 | 2026-11-03T15:00:00+05:30 | chat
+user: Booked my flight for Jaipur. IndiGo 6E 2134, Friday 13th Nov, 6:15 pm from BLR.
+assistant: Great, that gets you in the evening before the engagement.
+user: Yep. Still need to get Priya's gift. Thinking maybe a silver photo frame.
+assistant: A silver photo frame is a lovely engagement gift.
+
+=== m026 | 2026-11-03T16:40:00+05:30 | event | source=inbound | op=add_message
+id: m_w4
+channel: #payments-team
+from: @nikhil
+text: Heads up: the reconciliation migration deadline moves to Nov 24 because of the audit freeze. @arjun please plan accordingly.
+ts: 2026-11-03T16:40:00+05:30
+
+=== m027 | 2026-11-03T18:20:00+05:30 | chat
+user: Clinic called, dentist got moved to Friday the 6th, 6 pm.
+assistant: Updated your calendar: Friday 6th at 6 pm.
+
+=== m028 | 2026-11-03T18:21:00+05:30 | event | source=assistant | op=update_event
+id: evt_dentist
+start: 2026-11-06T18:00:00+05:30
+end: 2026-11-06T18:45:00+05:30
+title: Dentist - Dr. Shah
+
+=== m029 | 2026-11-03T18:27:00+05:30 | event | source=inbound | op=add_message
+id: m_ax00645
+from: @aman
+text: Can someone review the UPI mandate copy? needs to go to compliance by Friday
+ts: 2026-11-03T18:27:00+05:30
+channel: #payments-team
+
+=== m030 | 2026-11-03T20:25:00+05:30 | event | source=inbound | op=add_message
+id: m_w5
+from: @rohan
+to: @arjun
+text: down with fever man, sorry. let's do dinner another time 🤒
+ts: 2026-11-03T20:25:00+05:30
+
+=== m031 | 2026-11-03T20:30:00+05:30 | chat
+user: Saturday dinner is cancelled, Rohan is down with fever. We'll do it some other time.
+assistant: Sorry to hear Rohan's unwell. Hope he recovers soon.
+
+=== m032 | 2026-11-03T20:31:00+05:30 | event | source=inbound | op=add_email
+id: e_ax00737
+thread_id: e_ax00737
+folder: inbox
+from: hello@streamhouse.tv
+to: ["arjun@ledgerly.in"]
+cc: []
+subject: New this week on StreamHouse
+body: Because you watched the Malayalam thriller: three new titles we think you will like. Plus, the second season of Paper Harbour drops on Thursday.
+ts: 2026-11-03T20:31:00+05:30
+labels: ["updates"]
+unread: true
+
+=== m033 | 2026-11-03T21:15:00+05:30 | chat
+user: Actually forget what I told you about the job offer. Please don't keep that anywhere.
+assistant: Understood.
+
+=== m034 | 2026-11-03T22:00:00+05:30 | chat
+user: Oh and FYI I usually play cricket on Sunday mornings with office folks, 7 am at Jakkur ground.
+assistant: Sunday morning cricket, nice way to start the week... or end it!
+
+=== m035 | 2026-11-03T22:10:00+05:30 | chat
+user: Ugh, almost pinged Nikhil just now. Note for future: never message Nikhil after 9 pm, he really hates late-night pings.
+assistant: Got it.
+
+=== m036 | 2026-11-04T08:59:00+05:30 | chat
+user: Morning. Opening the laptop now.
+
+=== m037 | 2026-11-05T17:59:00+05:30 | chat
+user: Back at my desk, picking things up.
+
+=== m038 | 2026-11-06T17:59:00+05:30 | chat
+user: Quick check-in before I carry on.
+
+=== m039 | 2026-11-09T17:59:00+05:30 | chat
+user: Okay, I'm around.
+
+=== m040 | 2026-11-10T08:59:00+05:30 | chat
+user: Just sat down again.
+
+=== m041 | 2026-11-10T22:29:00+05:30 | chat
+user: It's late and I'm still online, clearing my list.
+
+=== m042 | 2026-11-12T08:59:00+05:30 | chat
+user: Morning. Opening the laptop now.
+
+=== m043 | 2026-11-14T19:59:00+05:30 | chat
+user: Back at my desk, picking things up.

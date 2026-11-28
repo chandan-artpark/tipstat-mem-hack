@@ -1,1 +1,3 @@
 # System packages for your image, one per line (e.g. build-essential). Usually empty.
+# jq: query the JSONL message log
+jq

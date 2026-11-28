@@ -1,3 +1,6 @@
-# The starter uses only the standard library. Add what you need, e.g.:
-# sentence-transformers
-# numpy
+# OpenAI Agents SDK (agent harness) and the OpenAI client it uses
+openai-agents==0.26.0
+openai==3.60.0
+pydantic==2.14.4
+# MCP client for the world's tools during /act
+mcp==2.3.0
