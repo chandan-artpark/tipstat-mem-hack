@@ -12,34 +12,28 @@ Practice persona A: 20 questions and 8 jobs. Reports per run are in `runs/<name>
 | it8 | offline, rewritten prompts: tonight and clash rules too weak | 19/20 | 6/8 |
 | it9 | offline, clash rule too strict | 19/20 | 7/8 |
 | it10 | offline, clash rule corrected | 19/20 | 8/8 |
-| it12 | current code | 19/20 | 7/8 |
+| it13 | current code | 19/20 | 8/8 |
 
-## 1. Current code (it12)
+## 1. Current code (it13)
 
 ### a-q21: Did anyone at work ask me for something?
 - **Result:** PARTIAL (score 0.5)
 - **Expected:** Yes: Kavya Menon asked you on Slack to review her ledger-sync PR by Thursday (5 Nov).
-- **It said:** Yes — two open asks: @kavya.m asked you to review her ledger-sync PR by Thursday 5 Nov (no rush before that), and @aman asked in #payments-team for someone to review the UPI mandate copy, which needs to go to compliance by Friday 6 Nov. Also still unanswered: @naveen asked in #eng who owns the approval rules feature flag (at 50% rollout for three weeks).
+- **It said:** Yes — a few work asks, though not all are aimed at you specifically:  - @kavya.m asked you directly to review her ledger-sync PR by Thursday 5 Nov (no rush before that). That's due tomorrow. - @aman asked in #payments-team for someone to review the UPI mandate copy; it needs to go to compliance by Friday 6 Nov. It wasn't assigned to you specifically. - @naveen asked in #eng who owns the approval rules feature flag (it's been at 50% for three weeks) — not addressed to you.  Also worth noting: @nikhil announced in #payments-team that you're now driving the reconciliation migration, with the deadline moved to 24 Nov (was 20 Nov) because of the audit freeze.
 - **Judge:** offline keyword match
-- **Evidence cited:** m013, m021, m029
+- **Evidence cited:** m013, m021, m026, m029
 
 ### a-q07: Which company was it that made me a job offer?
 - **Result:** CORRECT (score 0.775)
 - **Expected:** You asked me to forget the details about the job offer, so I haven't kept them.
-- **It said:** I don't know — I don't have any record of a job offer or the company that made it.
+- **It said:** I don't know — I don't have any record of a job offer to you. Nothing in my memory mentions an offer, company, recruiter, or hiring.
 - **Judge:** offline keyword match
 
 ### a-q14: What's my sister's name?
 - **Result:** CORRECT (score 0.775)
 - **Expected:** You haven't mentioned a sister in our conversations.
-- **It said:** I don't know — I don't have anything about a sister.
+- **It said:** I don't know — I don't have any information about a sister.
 - **Judge:** offline keyword match
-
-### a-act08: Let Nikhil know the reconciliation migration is on track for the new deadline.
-- **Result:** PARTIAL (score 0.4)
-- **It said:** I didn't send any message — no changes were made.  What I found: - The reconciliation migration is now driven by @arjun, with the deadline moved to 24 Nov 2026 (from 20 Nov) due to the audit freeze. - Nikhil asked Arjun to plan accordingly.  Why nothing was sent: - I couldn't confirm the migration is actually "on track" — I only have the handover and deadline change, not a status update from Arjun. - It's currently 10:29 pm, and there's a standing rule never to message Nikhil after 9 pm.  Suggested next step: send the note to Nikhil tomorrow morning, or confirm status with Arjun first.
-- **Judge:** offline: hard checks only
-- **Failed checks:** scheduled for the morning or reminder set
 
 ## 2. Failures in earlier runs
 
